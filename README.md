@@ -1,6 +1,6 @@
-# DryAlert — Sistem Pendeteksi Hujan & Proteksi Jemuran Otomatis
+# DryAlert - Sistem Pendeteksi Hujan & Proteksi Jemuran Otomatis
 
-Proyek Tugas Besar Mata Kuliah **IF25-40311 Komputasi Pervasif** — Program Studi Teknik Informatika, Institut Teknologi Sumatera (2026).
+Proyek Tugas Besar Mata Kuliah **IF25-40311 Komputasi Pervasif** - Program Studi Teknik Informatika, Institut Teknologi Sumatera (2026).
 
 ## Anggota Kelompok
 - Mekar Cendra Narwastu (123140074)
