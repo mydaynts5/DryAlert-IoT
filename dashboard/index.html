@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DryAlert — Monitoring Jemuran</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #16324f;
+      background: linear-gradient(160deg, #eff8ff 0%, #cdeaff 50%, #bae6fd 100%);
+      padding: 28px 16px 70px;
+      position: relative;
+      overflow-x: hidden;
+      transition: background 0.6s ease;
+    }
+
+    /* Langit biru lebih teduh/mendung lembut saat lembap & hujan */
+    body.sky-LEMBAP {
+      background: linear-gradient(160deg, #e2f1ff 0%, #b9defc 50%, #a5d5fb 100%);
+    }
+    body.sky-HUJAN {
+      background: linear-gradient(160deg, #d7e9fb 0%, #a4cff8 52%, #8ac2f5 100%);
+    }
+
+    /* Lapisan hiasan air & hujan */
+    .sky-decor {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .water-orb {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.75), rgba(125,211,252,0.22));
+      filter: blur(1px);
+    }
+    .orb-1 { width: 220px; height: 220px; top: -50px; right: -40px; opacity: 0.65; }
+    .orb-2 { width: 150px; height: 150px; top: 32%; left: -45px; opacity: 0.45; }
+    .orb-3 { width: 95px;  height: 95px;  top: 14%; left: 18%;  opacity: 0.35; }
+
+    /* Garis rintik hujan: mati saat cerah, gerimis saat lembap, deras saat hujan */
+    #rainLayer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+    #rainLayer.mode-LEMBAP { opacity: 0.55; }
+    #rainLayer.mode-HUJAN  { opacity: 1; }
+
+    .drop {
+      position: absolute;
+      top: -60px;
+      width: 2.5px;
+      height: 30px;
+      border-radius: 99px;
+      background: linear-gradient(to bottom, rgba(2, 132, 199, 0.05), rgba(3, 105, 161, 0.85));
+      animation: fall linear infinite;
+    }
+
+    .drop.heavy {
+      width: 3px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.15), rgba(7, 89, 133, 0.92));
+    }
+
+    @keyframes fall {
+      0%   { transform: translate3d(0, -60px, 0) rotate(7deg); }
+      100% { transform: translate3d(-40px, 112vh, 0) rotate(7deg); }
+    }
+
+    /* Efek cipratan/riak air di bawah saat hujan */
+    .splash-row {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 24px;
+      height: 40px;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+    body.sky-HUJAN .splash-row { opacity: 0.9; }
+
+    .ripple {
+      position: absolute;
+      bottom: 0;
+      width: 36px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid rgba(3, 105, 161, 0.45);
+      animation: rippleAnim 2.2s ease-out infinite;
+    }
+    @keyframes rippleAnim {
+      0%   { transform: scale(0.3); opacity: 0.9; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    /* Ombak air halus di dasar layar */
+    .wave-bottom {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: -4px;
+      width: 100%;
+      height: 115px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Kontainer utama */
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    .box {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(147, 197, 253, 0.65);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 26px rgba(14, 74, 125, 0.08);
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.48rem;
+      color: #0c3559;
+      letter-spacing: -0.3px;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: #4b6e8e;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+
+    .conn-pill.online {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #047857;
+    }
+    .conn-pill.online .dot { background: #10b981; }
+
+    .conn-pill.offline {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+    .conn-pill.offline .dot { background: #ef4444; }
+
+    /* Banner Cuaca */
+    .weather-strip {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 20px;
+      border-radius: 13px;
+      margin-bottom: 18px;
+      transition: background 0.3s ease;
+    }
+
+    .weather-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.68);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .weather-strip h2 {
+      margin: 0 0 3px;
+      font-size: 1.22rem;
+    }
+
+    .weather-strip span {
+      font-size: 0.88rem;
+      opacity: 0.9;
+      display: block;
+    }
+
+    .st-KERING {
+      background: linear-gradient(135deg, #dcfce7, #ecfdf5);
+      border: 1px solid #86efac;
+      color: #14532d;
+    }
+
+    .st-LEMBAP {
+      background: linear-gradient(135deg, #fef9c3, #fffbeb);
+      border: 1px solid #fde047;
+      color: #713f12;
+    }
+
+    .st-HUJAN {
+      background: linear-gradient(135deg, #fee2e2, #fef2f2);
+      border: 1px solid #fca5a5;
+      color: #7f1d1d;
+    }
+
+    .st-WAIT {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+    }
+
+    /* Grid Angka */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-item {
+      background: #f5faff;
+      border: 1px solid #dbeafe;
+      border-radius: 12px;
+      padding: 13px 15px;
+    }
+
+    .stat-item label {
+      display: block;
+      font-size: 0.78rem;
+      color: #5b7c99;
+      margin-bottom: 5px;
+    }
+
+    .stat-item strong {
+      font-size: 1.08rem;
+      color: #0f2f4f;
+    }
+
+    /* Kontrol Manual */
+    .section-title {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      color: #0c3559;
+    }
+
+    .section-sub {
+      margin: 0 0 14px;
+      font-size: 0.88rem;
+      color: #4b6e8e;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 17px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: transform 0.1s ease, background 0.2s ease;
+    }
+
+    button:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: #0284c7;
+      color: #fff;
+    }
+    .btn-primary:hover { background: #0369a1; }
+
+    .btn-soft-open {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+    }
+    .btn-soft-open:hover { background: #bae6fd; }
+
+    .btn-soft-close {
+      background: #ffe4e6;
+      color: #be123c;
+      border: 1px solid #fecdd3;
+    }
+    .btn-soft-close:hover { background: #fecdd3; }
+
+    .btn-logout {
+      background: rgba(255, 255, 255, 0.85);
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      padding: 6px 13px;
+      font-size: 0.82rem;
+    }
+    .btn-logout:hover { background: #fff; }
+
+    /* Tabel Riwayat */
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      color: #4b6e8e;
+      font-weight: 600;
+      border-bottom: 1px solid #dbeafe;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #eff6ff;
+      color: #1e3a5f;
+      white-space: nowrap;
+    }
+
+    tr:hover td { background: #f8fbff; }
+
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .pill-KERING { background: #dcfce7; color: #166534; }
+    .pill-LEMBAP { background: #fef9c3; color: #854d0e; }
+    .pill-HUJAN  { background: #fee2e2; color: #991b1b; }
+    .pill-sync   { background: #e0e7ff; color: #3730a3; }
+
+    /* Form Login */
+    .login-card {
+      max-width: 390px;
+      margin: 56px auto;
+    }
+
+    .login-card h2 {
+      margin: 0 0 6px;
+      color: #0c3559;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: #335575;
+      margin-bottom: 5px;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      border-radius: 10px;
+      border: 1px solid #bfdbfe;
+      background: #f8fbff;
+      color: #0f2942;
+      font-size: 0.94rem;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #0284c7;
+      background: #fff;
+    }
+
+    .hidden { display: none; }
+
+    /* Penyesuaian khusus layar HP */
+    @media (max-width: 600px) {
+      body { padding: 16px 12px 56px; }
+      .box { padding: 16px; border-radius: 14px; }
+      .topbar-right { width: 100%; justify-content: space-between; }
+      .stats { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .stat-time { grid-column: 1 / -1; }
+      .btn-group { flex-direction: column; }
+      .btn-group button { width: 100%; padding: 12px; }
+      .weather-strip { padding: 14px; }
+      .weather-strip h2 { font-size: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Latar Hiasan Air & Rintik Hujan -->
+<div class="sky-decor">
+  <div class="water-orb orb-1"></div>
+  <div class="water-orb orb-2"></div>
+  <div class="water-orb orb-3"></div>
+  <div id="rainLayer"></div>
+</div>
+
+<!-- Riak Air Bawah -->
+<div class="splash-row">
+  <div class="ripple" style="left: 12%; animation-delay: 0s;"></div>
+  <div class="ripple" style="left: 34%; animation-delay: 0.7s;"></div>
+  <div class="ripple" style="left: 58%; animation-delay: 1.3s;"></div>
+  <div class="ripple" style="left: 82%; animation-delay: 0.4s;"></div>
+</div>
+
+<!-- Ombak Air Halus di Bawah -->
+<svg class="wave-bottom" viewBox="0 0 1440 120" preserveAspectRatio="none">
+  <path fill="rgba(56, 189, 248, 0.35)" d="M0,64 C240,110 480,20 720,64 C960,108 1200,30 1440,68 L1440,120 L0,120 Z"></path>
+  <path fill="rgba(14, 165, 233, 0.28)" d="M0,88 C320,40 620,115 960,72 C1180,45 1320,85 1440,92 L1440,120 L0,120 Z"></path>
+</svg>
+
+<div class="wrap">
+
+  <!-- HALAMAN LOGIN -->
+  <div id="loginBox" class="box login-card">
+    <div class="brand" style="margin-bottom:12px;">
+      <div class="brand-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+        </svg>
+      </div>
+      <div>
+        <h2 style="margin:0;">DryAlert</h2>
+        <span style="font-size:0.82rem; color:#4b6e8e;">Monitoring Jemuran Otomatis</span>
+      </div>
+    </div>
+    <p class="section-sub">Masuk dulu untuk melihat kondisi jemuran dan kontrol jarak jauh.</p>
+
+    <label class="field-label" for="emailInput">Email</label>
+    <input type="email" id="emailInput" placeholder="admin@dryalert.com" autocomplete="email" />
+
+    <label class="field-label" for="passInput">Password</label>
+    <input type="password" id="passInput" placeholder="Masukkan password" />
+
+    <button class="btn-primary" style="width:100%;" id="loginBtn">Masuk</button>
+    <p id="loginErr" style="color:#be123c; font-size:0.84rem; margin:10px 0 0;"></p>
+  </div>
+
+  <!-- HALAMAN UTAMA -->
+  <div id="appBox" class="hidden">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+          </svg>
+        </div>
+        <div>
+          <h1>DryAlert</h1>
+          <p id="deviceInfo">ESP32-01 • area-jemuran</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div id="connBadge" class="conn-pill offline">
+          <span class="dot"></span>
+          <span id="connText">Menghubungkan...</span>
+        </div>
+        <button class="btn-logout" id="logoutBtn">Keluar</button>
+      </div>
+    </div>
+
+    <!-- Status & Sensor -->
+    <div class="box">
+      <div id="statusBanner" class="weather-strip st-WAIT">
+        <div class="weather-icon" id="statusIcon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+          </svg>
+        </div>
+        <div>
+          <h2 id="statusTitle">Menunggu data dari alat...</h2>
+          <span id="statusDesc">Pastikan ESP32 sudah menyala dan terhubung Wi-Fi</span>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat-item">
+          <label>Nilai Sensor (ADC)</label>
+          <strong id="valAdc">-</strong>
+        </div>
+        <div class="stat-item">
+          <label>Posisi Jemuran</label>
+          <strong id="valServo">-</strong>
+        </div>
+        <div class="stat-item">
+          <label>Alarm Buzzer</label>
+          <strong id="valBuzzer">-</strong>
+        </div>
+        <div class="stat-item">
+          <label>Kualitas / Urutan</label>
+          <strong id="valQuality">-</strong>
+        </div>
+        <div class="stat-item stat-time">
+          <label>Update Terakhir</label>
+          <strong id="valTime" style="font-size:0.95rem;">-</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Kendali Manual -->
+    <div class="box">
+      <h3 class="section-title">Kontrol Jemuran</h3>
+      <p class="section-sub">Mode saat ini: <strong id="overrideStatus" style="color:#0284c7;">Otomatis (Ikut Sensor)</strong></p>
+      <div class="btn-group">
+        <button class="btn-primary" id="btnAuto">Mode Otomatis</button>
+        <button class="btn-soft-open" id="btnOpen">Buka Jemuran</button>
+        <button class="btn-soft-close" id="btnClose">Tutup Jemuran</button>
+      </div>
+    </div>
+
+    <!-- Riwayat Kejadian -->
+    <div class="box">
+      <h3 class="section-title">Riwayat Perubahan Cuaca</h3>
+      <p class="section-sub">Menampilkan 20 catatan terakhir dari sensor dan sinkronisasi saat offline.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Kondisi</th>
+              <th>ADC</th>
+              <th>Jemuran</th>
+              <th>No.</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr><td colspan="6" style="color:#64748b;">Belum ada riwayat masuk.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import { getDatabase, ref, onValue, set, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+  const rainLayer = document.getElementById("rainLayer");
+  for (let i = 0; i < 65; i++) {
+    const drop = document.createElement("div");
+    drop.className = (i % 2 === 0) ? "drop heavy" : "drop";
+    drop.style.left = Math.random() * 102 + "%";
+    drop.style.animationDuration = (0.7 + Math.random() * 0.8) + "s";
+    drop.style.animationDelay = (-Math.random() * 2) + "s";
+    drop.style.height = (24 + Math.random() * 22) + "px";
+    rainLayer.appendChild(drop);
+  }
+
+ // Konfigurasi koneksi proyek Firebase
+  const firebaseConfig = {
+    apiKey: "ISI_API_KEY_FIREBASE",
+    authDomain: "NAMA_PROJECT.firebaseapp.com",
+    databaseURL: "https://NAMA_PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "NAMA_PROJECT",
+    storageBucket: "NAMA_PROJECT.firebasestorage.app",
+    messagingSenderId: "ISI_MESSAGING_SENDER_ID",
+    appId: "ISI_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getDatabase(app);
+
+  const loginBox = document.getElementById("loginBox");
+  const appBox = document.getElementById("appBox");
+  const emailInput = document.getElementById("emailInput");
+  const passInput = document.getElementById("passInput");
+  const loginErr = document.getElementById("loginErr");
+  let lastUpdateTime = 0;
+
+  async function doLogin() {
+    loginErr.innerText = "";
+    try {
+      await signInWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
+    } catch (e) {
+      loginErr.innerText = "Email atau password salah. (" + e.code + ")";
+    }
+  }
+
+  document.getElementById("loginBtn").onclick = doLogin;
+  passInput.addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+  document.getElementById("logoutBtn").onclick = () => signOut(auth);
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      loginBox.classList.add("hidden");
+      appBox.classList.remove("hidden");
+      mulaiPantauFirebase();
+    } else {
+      loginBox.classList.remove("hidden");
+      appBox.classList.add("hidden");
+    }
+  });
+
+  function formatWaktu(iso) {
+    if (!iso || iso.startsWith("1970")) return "Baru saja (tanpa NTP)";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleString("id-ID", {
+      day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }) + " WIB";
+  }
+
+  const icons = {
+    KERING: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`,
+    LEMBAP: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>`,
+    HUJAN:  `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="16" y1="13" x2="16" y2="21"/><line x1="8" y1="13" x2="8" y2="21"/><line x1="12" y1="15" x2="12" y2="23"/><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/></svg>`
+  };
+
+  function mulaiPantauFirebase() {
+    onValue(ref(db, "dryalert/current"), (snap) => {
+      const d = snap.val();
+      if (!d) return;
+
+      lastUpdateTime = Date.now();
+      const banner = document.getElementById("statusBanner");
+      const title = document.getElementById("statusTitle");
+      const desc = document.getElementById("statusDesc");
+      const iconBox = document.getElementById("statusIcon");
+
+      banner.className = "weather-strip st-" + (d.status || "WAIT");
+      rainLayer.className = "mode-" + (d.status || "KERING");
+      document.body.className = "sky-" + (d.status || "KERING");
+      if (icons[d.status]) iconBox.innerHTML = icons[d.status];
+
+      if (d.status === "KERING") {
+        title.innerText = "Cuaca Cerah";
+        desc.innerText = "Sensor kering, jemuran berada di posisi terbuka.";
+      } else if (d.status === "LEMBAP") {
+        title.innerText = "Waspada — Lembap / Gerimis";
+        desc.innerText = "Ada tetesan ringan, sistem sedang memantau kestabilan.";
+      } else if (d.status === "HUJAN") {
+        title.innerText = "Sedang Hujan";
+        desc.innerText = "Hujan terverifikasi, jemuran ditarik ke tempat teduh.";
+      }
+
+      document.getElementById("deviceInfo").innerText = `${d.device_id} • ${d.location}`;
+      document.getElementById("valAdc").innerText = d.rain_adc;
+      document.getElementById("valServo").innerText = d.servo_state === "TERTARIK" ? "Tertarik (Teduh)" : "Terbuka";
+      document.getElementById("valBuzzer").innerText = d.buzzer_state === "ON" ? "Bunyi" : "Mati";
+      document.getElementById("valQuality").innerText = `${d.quality} (#${d.sequence})`;
+      document.getElementById("valTime").innerText = formatWaktu(d.timestamp);
+    });
+
+    onValue(ref(db, "dryalert/override"), (snap) => {
+      const ov = snap.val();
+      const el = document.getElementById("overrideStatus");
+      if (ov && ov.active) {
+        el.innerText = ov.command === "CLOSE" ? "Manual (Tutup Paksa)" : "Manual (Buka Paksa)";
+        el.style.color = "#b45309";
+      } else {
+        el.innerText = "Otomatis (Ikut Sensor)";
+        el.style.color = "#0284c7";
+      }
+    });
+
+    onValue(query(ref(db, "dryalert/history"), limitToLast(20)), (snap) => {
+      const tbody = document.getElementById("historyBody");
+      const items = [];
+      snap.forEach((child) => items.push(child.val()));
+
+      if (items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:#64748b;">Belum ada riwayat masuk.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = "";
+      items.reverse().forEach((item) => {
+        const tr = document.createElement("tr");
+        const ket = item.buffered
+          ? `<span class="pill pill-sync">Sinkron Offline</span>`
+          : `<span style="color:#64748b;">Langsung</span>`;
+
+        tr.innerHTML = `
+          <td>${formatWaktu(item.timestamp)}</td>
+          <td><span class="pill pill-${item.status}">${item.status}</span></td>
+          <td>${item.rain_adc}</td>
+          <td>${item.servo_state}</td>
+          <td>#${item.sequence}</td>
+          <td>${ket}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    });
+
+    setInterval(() => {
+      const badge = document.getElementById("connBadge");
+      const text = document.getElementById("connText");
+      if (lastUpdateTime > 0 && (Date.now() - lastUpdateTime < 25000)) {
+        badge.className = "conn-pill online";
+        text.innerText = "Terhubung";
+      } else {
+        badge.className = "conn-pill offline";
+        text.innerText = "Terputus";
+      }
+    }, 3000);
+  }
+
+  document.getElementById("btnAuto").onclick  = () => set(ref(db, "dryalert/override"), { active: false, command: "OPEN" });
+  document.getElementById("btnOpen").onclick  = () => set(ref(db, "dryalert/override"), { active: true, command: "OPEN" });
+  document.getElementById("btnClose").onclick = () => set(ref(db, "dryalert/override"), { active: true, command: "CLOSE" });
+</script>
+</body>
+</html>

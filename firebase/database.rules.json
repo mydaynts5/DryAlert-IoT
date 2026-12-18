@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "dryalert": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "current": {
+        "rain_adc": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4095"
+        }
+      }
+    }
+  }
+}
